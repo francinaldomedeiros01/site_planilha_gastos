@@ -3,7 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gestão Financeira Inteligente</title>
+    <title>Caderno Financeiro Retrô</title>
+    <!-- Fontes Estilo Ilustrado / Caderno -->
+    <link rel="preconnect" href="https://googleapis.com">
+    <link rel="preconnect" href="https://gstatic.com" crossorigin>
+    <link href="https://googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
     <script src="https://cloudflare.com"></script>
 </head>
@@ -11,31 +15,33 @@
 
     <header class="cabecalho">
         <div class="cabecalho-conteudo">
-            <!-- Controles de Período e Exportação -->
+            <div class="marca-topo">
+                <span class="icone-marca">📒</span>
+                <h1>Meu Caderno Financeiro</h1>
+            </div>
+
+            <!-- Controles de Período e PDF (Botões JSON removidos) -->
             <div class="controles-topo" data-html2canvas-ignore="true">
                 <div class="seletor-mes-grupo">
                     <label for="filtro-mes">Período:</label>
                     <input type="month" id="filtro-mes">
                 </div>
-                <button id="btn-salvar-conta" class="btn-topo-destaque">💾 Salvar</button>
-                <button id="btn-gerar-pdf" class="btn-topo-claro">📄 PDF</button>
-                <button id="btn-exportar-json" class="btn-topo-claro">📥 JSON</button>
-                <label for="input-importar-json" class="btn-topo-claro" style="cursor:pointer;">📤 Abrir</label>
-                <input type="file" id="input-importar-json" accept=".json" class="oculto">
+                <button id="btn-salvar-conta" class="btn-retro btn-amarelo">💾 Sincronizar</button>
+                <button id="btn-gerar-pdf" class="btn-retro btn-branco">📄 Gerar PDF</button>
             </div>
 
             <!-- Área de Usuário / Login -->
             <div class="usuario-barra" data-html2canvas-ignore="true">
                 <span id="status-usuario">Modo Visitante</span>
-                <button id="btn-abrir-auth" class="btn-topo-destaque">Entrar / Cadastrar</button>
-                <button id="btn-sair" class="btn-topo-claro oculto">Sair</button>
+                <button id="btn-abrir-auth" class="btn-retro btn-verde">Entrar / Cadastrar</button>
+                <button id="btn-sair" class="btn-retro btn-vermelho oculto">Sair</button>
             </div>
         </div>
     </header>
 
     <main class="container-dashboard" id="area-impressao-pdf">
         
-        <!-- COLUNA PRINCIPAL: Resumo + Formulário + Tabela -->
+        <!-- COLUNA PRINCIPAL -->
         <div class="coluna-principal">
             
             <section class="resumo-cards">
@@ -58,7 +64,7 @@
             </section>
 
             <section class="formulario-secao" data-html2canvas-ignore="true">
-                <h2>Novo Lançamento (Atual ou Futuro)</h2>
+                <h2>✏️ Novo Lançamento (Atual ou Futuro)</h2>
                 <form id="form-transacao">
                     <div class="campo-grupo">
                         <label for="descricao">Descrição</label>
@@ -69,6 +75,7 @@
                         <label for="valor">Valor (R$)</label>
                         <input type="number" id="valor" step="0.01" min="0.01" placeholder="0,00" required>
                     </div>
+
                     <div class="campo-grupo">
                         <label for="categoria">Categoria</label>
                         <select id="categoria" required>
@@ -81,6 +88,7 @@
                             <option value="Salario">Salário / Renda Extra</option>
                         </select>
                     </div>
+
                     <div class="campo-grupo">
                         <label for="tipo">Tipo (Auto)</label>
                         <select id="tipo" required>
@@ -88,22 +96,26 @@
                             <option value="entrada">Entrada (+)</option>
                         </select>
                     </div>
+
                     <div class="campo-grupo">
                         <label for="mes-lancamento">Mês</label>
                         <input type="month" id="mes-lancamento" required>
                     </div>
-                    <button type="submit" class="btn-adicionar">+ Adicionar</button>
+
+                    <button type="submit" class="btn-retro btn-verde btn-submit">+ Adicionar</button>
                 </form>
             </section>
+
             <section class="tabela-secao" id="secao-extrato">
                 <div class="tabela-cabecalho">
-                    <h2>Extrato de <span class="label-mes-atual">Mês</span></h2>
+                    <h2>📋 Extrato de <span class="label-mes-atual">Mês</span></h2>
                     <div class="acoes-extrato" data-html2canvas-ignore="true">
-                        <button id="btn-desfazer" class="btn-historico oculto" title="Desfazer última ação (Ctrl+Z)">↩️ Desfazer</button>
-                        <button id="btn-refazer" class="btn-historico oculto" title="Refazer ação (Ctrl+Y)">↪️ Refazer</button>
+                        <button id="btn-desfazer" class="btn-retro btn-mini oculto" title="Desfazer última ação (Ctrl+Z)">↩️ Desfazer</button>
+                        <button id="btn-refazer" class="btn-retro btn-mini oculto" title="Refazer ação (Ctrl+Y)">↪️ Refazer</button>
                         <span class="badge-contagem" id="contagem-itens">0 itens</span>
                     </div>
-                </div>                
+                </div>
+                
                 <div class="tabela-scroll">
                     <table>
                         <thead>
@@ -115,16 +127,14 @@
                                 <th data-html2canvas-ignore="true">Ação</th>
                             </tr>
                         </thead>
-                        <tbody id="lista-transacoes">
-                            <!-- Preenchido via JS -->
-                        </tbody>
+                        <tbody id="lista-transacoes"></tbody>
                     </table>
                 </div>
             </section>
 
         </div>
 
-        <!-- COLUNA LATERAL / INFERIOR EM RETRATO: Gráficos Interativos -->
+        <!-- COLUNA DE GRÁFICOS -->
         <aside class="coluna-graficos">
             <div class="grafico-card">
                 <div class="grafico-topo">
@@ -159,7 +169,7 @@
             </div>
 
             <p id="aviso-motivo-auth" class="aviso-modal">
-                Entre ou crie uma conta para salvar seus dados e gerar relatórios.
+                Entre ou crie uma conta para salvar seus dados na nuvem e gerar relatórios.
             </p>
 
             <form id="form-login">
@@ -171,7 +181,7 @@
                     <label for="login-senha">Senha</label>
                     <input type="password" id="login-senha" placeholder="******" required>
                 </div>
-                <button type="submit" class="btn-adicionar btn-full">Entrar e Continuar</button>
+                <button type="submit" class="btn-retro btn-verde btn-full">Entrar e Continuar</button>
             </form>
 
             <form id="form-cadastro" class="oculto">
@@ -184,13 +194,14 @@
                     <input type="email" id="cad-email" placeholder="seu@email.com" required>
                 </div>
                 <div class="campo-grupo">
-                    <label for="cad-senha">Crie uma Senha</label>
-                    <input type="password" id="cad-senha" placeholder="Mínimo 4 caracteres" minlength="4" required>
+                    <label for="cad-senha">Crie uma Senha (mín. 6 caracteres)</label>
+                    <input type="password" id="cad-senha" placeholder="Mínimo 6 caracteres" minlength="6" required>
                 </div>
-                <button type="submit" class="btn-adicionar btn-full">Cadastrar e Salvar</button>
+                <button type="submit" class="btn-retro btn-amarelo btn-full">Cadastrar e Salvar</button>
             </form>
         </div>
     </div>
+
     <script src="script.js"></script>
 </body>
 </html>
