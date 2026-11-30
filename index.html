@@ -20,7 +20,7 @@
                 <h1>Meu Caderno Financeiro</h1>
             </div>
 
-            <!-- Controles de Período e PDF (Botões JSON removidos) -->
+            <!-- Controles de Período e PDF -->
             <div class="controles-topo" data-html2canvas-ignore="true">
                 <div class="seletor-mes-grupo">
                     <label for="filtro-mes">Período:</label>
@@ -72,7 +72,7 @@
                     </div>
 
                     <div class="campo-grupo">
-                        <label for="valor">Valor (R$)</label>
+                        <label for="valor">Valor Total (R$)</label>
                         <input type="number" id="valor" step="0.01" min="0.01" placeholder="0,00" required>
                     </div>
 
@@ -98,14 +98,41 @@
                     </div>
 
                     <div class="campo-grupo">
-                        <label for="mes-lancamento">Mês</label>
+                        <label for="mes-lancamento">Mês Inicial</label>
                         <input type="month" id="mes-lancamento" required>
                     </div>
 
                     <button type="submit" class="btn-retro btn-verde btn-submit">+ Adicionar</button>
+
+                    <!-- Barra de Parcelamento -->
+                    <div class="barra-parcelamento" id="container-parcelamento">
+                        <label class="checkbox-retro">
+                            <input type="checkbox" id="check-parcelado">
+                            <span>💳 Compra parcelada?</span>
+                        </label>
+
+                        <div id="opcoes-parcelas" class="opcoes-parcelas oculto">
+                            <label for="qtd-parcelas">Em quantas vezes?</label>
+                            <select id="qtd-parcelas">
+                                <option value="2">2x</option>
+                                <option value="3">3x</option>
+                                <option value="4">4x</option>
+                                <option value="5">5x</option>
+                                <option value="6">6x</option>
+                                <option value="7">7x</option>
+                                <option value="8">8x</option>
+                                <option value="9">9x</option>
+                                <option value="10">10x</option>
+                                <option value="11">11x</option>
+                                <option value="12" selected>12x</option>
+                                <option value="18">18x</option>
+                                <option value="24">24x</option>
+                            </select>
+                            <span id="preview-parcela" class="preview-parcela"></span>
+                        </div>
+                    </div>
                 </form>
             </section>
-
             <section class="tabela-secao" id="secao-extrato">
                 <div class="tabela-cabecalho">
                     <h2>📋 Extrato de <span class="label-mes-atual">Mês</span></h2>
