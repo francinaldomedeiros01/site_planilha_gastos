@@ -271,8 +271,48 @@ document.addEventListener('keydown', (e) => {
 // AUTOMAÇÃO E INTERFACE
 // =========================================
 selectCategoria.addEventListener('change', () => {
-    selectTipo.value = selectCategoria.value === 'Salario' ? 'entrada' : 'saida';
+    const ehSalario = selectCategoria.value === 'Salario';
+    selectTipo.value = ehSalario ? 'entrada' : 'saida';
+
+    const containerParc = document.getElementById('container-parcelamento');
+    if (ehSalario) {
+        containerParc.classList.add('oculto');
+        document.getElementById('check-parcelado').checked = false;
+        document.getElementById('opcoes-parcelas').classList.add('oculto');
+    } else {
+        containerParc.classList.remove('oculto');
+    }
 });
+
+// Controle visual do parcelamento e cálculo prévio da parcela
+const checkParcelado = document.getElementById('check-parcelado');
+const opcoesParcelas = document.getElementById('opcoes-parcelas');
+const qtdParcelas = document.getElementById('qtd-parcelas');
+const inputValor = document.getElementById('valor');
+const previewParcela = document.getElementById('preview-parcela');
+
+function atualizarPreviewParcela() {
+    const val = parseFloat(inputValor.value);
+    const qtd = parseInt(qtdParcelas.value, 10);
+    if (checkParcelado.checked && val > 0 && qtd > 1) {
+        const valorParcela = val / qtd;
+        previewParcela.innerText = `(${qtd}x de ${formatarMoeda(valorParcela)})`;
+    } else {
+        previewParcela.innerText = '';
+    }
+}
+
+checkParcelado.addEventListener('change', () => {
+    if (checkParcelado.checked) {
+        opcoesParcelas.classList.remove('oculto');
+        atualizarPreviewParcela();
+    } else {
+        opcoesParcelas.classList.add('oculto');
+    }
+});
+
+qtdParcelas.addEventListener('change', atualizarPreviewParcela);
+inputValor.addEventListener('input', atualizarPreviewParcela);
 
 function atualizarBarraUsuario() {
     const statusEl = document.getElementById('status-usuario');
@@ -675,31 +715,75 @@ window.addEventListener('resize', () => {
 // =========================================
 // ADICIONAR E EXCLUIR
 // =========================================
+// Função auxiliar para somar meses (ex: '2026-11' + 2 -> '2027-01')
+function adicionarMeses(mesAnoStr, mesesParaSomar) {
+    const [anoStr, mesStr] = mesAnoStr.split('-');
+    let ano = parseInt(anoStr, 10);
+    let mes = parseInt(mesStr, 10) - 1 + mesesParaSomar;
+    ano += Math.floor(mes / 12);
+    mes = (mes % 12) + 1;
+    return `${ano}-${String(mes).padStart(2, '0')}`;
+}
+
 formTransacao.addEventListener('submit', async (e) => {
     e.preventDefault();
     registrarEstadoAnterior();
 
-    const mesEscolhido = mesLancamento.value;
-    const novaTransacao = {
-        id: Date.now(),
-        descricao: document.getElementById('descricao').value,
-        valor: parseFloat(document.getElementById('valor').value),
-        mes: mesEscolhido,
-        tipo: selectTipo.value,
-        categoria: selectCategoria.value
-    };
+    const descricaoBase = document.getElementById('descricao').value.trim();
+    const valorTotal = parseFloat(document.getElementById('valor').value);
+    const mesInicial = mesLancamento.value;
+    const tipoSelecionado = selectTipo.value;
+    const categoriaSelecionada = selectCategoria.value;
+    const ehParcelado = checkParcelado.checked && tipoSelecionado === 'saida';
 
-    transacoes.push(novaTransacao);
-    filtroMes.value = mesEscolhido;
+    if (ehParcelado) {
+        const numParcelas = parseInt(qtdParcelas.value, 10);
+        const valorParcelaBase = Math.floor((valorTotal / numParcelas) * 100) / 100;
+        const diferencaCentavos = Number((valorTotal - (valorParcelaBase * numParcelas)).toFixed(2));
 
+        for (let i = 0; i < numParcelas; i++) {
+            const valorDestaParcela = i === 0
+                ? Number((valorParcelaBase + diferencaCentavos).toFixed(2))
+                : valorParcelaBase;
+
+            const novaParcela = {
+                id: Date.now() + i,
+                descricao: `${descricaoBase} (${i + 1}/${numParcelas})`,
+                valor: valorDestaParcela,
+                mes: adicionarMeses(mesInicial, i),
+                tipo: tipoSelecionado,
+                categoria: categoriaSelecionada
+            };
+
+            transacoes.push(novaParcela);
+            await salvarTransacaoNuvem(novaParcela);
+        }
+    } else {
+        const novaTransacao = {
+            id: Date.now(),
+            descricao: descricaoBase,
+            valor: valorTotal,
+            mes: mesInicial,
+            tipo: tipoSelecionado,
+            categoria: categoriaSelecionada
+        };
+
+        transacoes.push(novaTransacao);
+        await salvarTransacaoNuvem(novaTransacao);
+    }
+
+    filtroMes.value = mesInicial;
     document.getElementById('descricao').value = '';
     document.getElementById('valor').value = '';
+    checkParcelado.checked = false;
+    opcoesParcelas.classList.add('oculto');
+    previewParcela.innerText = '';
     selectCategoria.value = 'Fatura';
     selectTipo.value = 'saida';
-    mesLancamento.value = mesEscolhido;
+    document.getElementById('container-parcelamento').classList.remove('oculto');
+    mesLancamento.value = mesInicial;
 
     atualizarInterface(true);
-    await salvarTransacaoNuvem(novaTransacao);
 });
 
 async function removerTransacao(id) {
@@ -873,24 +957,45 @@ document.getElementById('btn-gerar-pdf').addEventListener('click', () => {
     }
 });
 
-function gerarPDF() {
-    renderizarGraficosResponsivos(filtroMes.value, false);
-
+async function gerarPDF() {
     if (typeof html2pdf === 'undefined') {
         window.print();
         return;
     }
 
     const elemento = document.getElementById('area-impressao-pdf');
+
+    elemento.classList.add('modo-impressao-pdf');
+    renderizarGraficosResponsivos(filtroMes.value, false);
+
+    const alturaConteudo = elemento.scrollHeight;
+    const escalaAjustada = alturaConteudo > 740 ? Math.max(1.1, 1.8 * (740 / alturaConteudo)) : 1.8;
+
     const opcoes = {
-        margin: 8,
-        filename: `Relatorio_Financeiro_${filtroMes.value}.pdf`,
+        margin:,
+        filename: `Caderno_Financeiro_${filtroMes.value}.pdf`,
         image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2 },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
+        html2canvas: {
+            scale: escalaAjustada,
+            useCORS: true,
+            scrollY: 0
+        },
+        jsPDF: {
+            unit: 'mm',
+            format: 'a4',
+            orientation: 'landscape'
+        },
+        pagebreak: { mode: 'avoid-all' }
     };
-    html2pdf().set(opcoes).from(elemento).save();
+
+    try {
+        await html2pdf().set(opcoes).from(elemento).save();
+    } finally {
+        elemento.classList.remove('modo-impressao-pdf');
+        renderizarGraficosResponsivos(filtroMes.value, false);
+    }
 }
+
 
 // Inicialização
 verificarSessaoAtiva();
