@@ -438,3 +438,27 @@ canvas { max-width: 100%; display: block; }
    6. RESPONSIVIDADE
 ========================================= */
 @media (max-width: 1024px) {
+    .container-dashboard {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    #form-transacao {
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .resumo-cards {
+        grid-template-columns: 1fr;
+    }
+
+    .cabecalho-conteudo {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .controles-topo,
+    .usuario-barra {
+        justify-content: center;
+    }
+}
