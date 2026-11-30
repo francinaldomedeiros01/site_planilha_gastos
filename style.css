@@ -1,207 +1,440 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Caderno Financeiro Retrô</title>
-    <!-- Fontes Estilo Ilustrado / Caderno -->
-    <link rel="preconnect" href="https://googleapis.com">
-    <link rel="preconnect" href="https://gstatic.com" crossorigin>
-    <link href="https://googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
-    <script src="https://cloudflare.com"></script>
-</head>
-<body>
+:root {
+    --cor-papel: #fdf6e3;           /* Fundo Papel Creme Quente */
+    --cor-cartao: #fffdf9;          /* Branco Papel Claro */
+    --cor-tinta: #1e293b;           /* Contorno Tinta Escura */
+    --cor-tinta-suave: #475569;
+    
+    /* Paleta Retrô Ilustrada */
+    --cor-verde-retro: #2dd4bf;     /* Verde Menta Retrô */
+    --cor-amarelo-retro: #fbbf24;   /* Amarelo Post-it */
+    --cor-vermelho-retro: #fb7185;  /* Vermelho Coral Suave */
+    
+    --borda-desenho: 2.5px solid var(--cor-tinta);
+    --sombra-solida: 4px 4px 0px var(--cor-tinta);
+    --sombra-solida-pequena: 2px 2px 0px var(--cor-tinta);
+}
 
-    <header class="cabecalho">
-        <div class="cabecalho-conteudo">
-            <div class="marca-topo">
-                <span class="icone-marca">📒</span>
-                <h1>Meu Caderno Financeiro</h1>
-            </div>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+}
 
-            <!-- Controles de Período e PDF (Botões JSON removidos) -->
-            <div class="controles-topo" data-html2canvas-ignore="true">
-                <div class="seletor-mes-grupo">
-                    <label for="filtro-mes">Período:</label>
-                    <input type="month" id="filtro-mes">
-                </div>
-                <button id="btn-salvar-conta" class="btn-retro btn-amarelo">💾 Sincronizar</button>
-                <button id="btn-gerar-pdf" class="btn-retro btn-branco">📄 Gerar PDF</button>
-            </div>
+h1, h2, h3, .btn-retro {
+    font-family: 'Fredoka', cursive, sans-serif;
+    letter-spacing: 0.3px;
+}
 
-            <!-- Área de Usuário / Login -->
-            <div class="usuario-barra" data-html2canvas-ignore="true">
-                <span id="status-usuario">Modo Visitante</span>
-                <button id="btn-abrir-auth" class="btn-retro btn-verde">Entrar / Cadastrar</button>
-                <button id="btn-sair" class="btn-retro btn-vermelho oculto">Sair</button>
-            </div>
-        </div>
-    </header>
+body {
+    background-color: var(--cor-papel);
+    background-image: radial-gradient(#cbd5e1 1.2px, transparent 1.2px);
+    background-size: 20px 20px;
+    color: var(--cor-tinta);
+    line-height: 1.5;
+    padding-bottom: 40px;
+    overflow-x: hidden;
+}
 
-    <main class="container-dashboard" id="area-impressao-pdf">
-        
-        <!-- COLUNA PRINCIPAL -->
-        <div class="coluna-principal">
-            
-            <section class="resumo-cards">
-                <div class="card card-receita">
-                    <h3>Entradas (<span class="label-mes-atual">Mês</span>)</h3>
-                    <p id="total-receitas">R$ 0,00</p>
-                </div>
-                <div class="card card-despesa">
-                    <h3>Saídas (<span class="label-mes-atual">Mês</span>)</h3>
-                    <p id="total-despesas">R$ 0,00</p>
-                </div>
-                <div class="card card-saldo">
-                    <h3>Saldo Livre</h3>
-                    <p id="saldo-atual">R$ 0,00</p>
-                </div>
-            </section>
+/* =========================================
+   1. BOTÕES ESTILO DESENHO / RETRÔ
+========================================= */
+.btn-retro {
+    border: var(--borda-desenho);
+    box-shadow: var(--sombra-solida-pequena);
+    border-radius: 10px;
+    padding: 7px 14px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--cor-tinta);
+    cursor: pointer;
+    transition: transform 0.1s ease, box-shadow 0.1s ease;
+    white-space: nowrap;
+}
 
-            <section id="alerta-ods" class="alerta oculto">
-                <strong>💡 Atenção:</strong> <span id="mensagem-alerta"></span>
-            </section>
+.btn-retro:hover {
+    transform: translate(-1px, -1px);
+    box-shadow: 3px 3px 0px var(--cor-tinta);
+}
 
-            <section class="formulario-secao" data-html2canvas-ignore="true">
-                <h2>✏️ Novo Lançamento (Atual ou Futuro)</h2>
-                <form id="form-transacao">
-                    <div class="campo-grupo">
-                        <label for="descricao">Descrição</label>
-                        <input type="text" id="descricao" placeholder="Ex: Fatura Cartão, Salário..." required>
-                    </div>
+.btn-retro:active {
+    transform: translate(2px, 2px);
+    box-shadow: 0px 0px 0px var(--cor-tinta);
+}
 
-                    <div class="campo-grupo">
-                        <label for="valor">Valor (R$)</label>
-                        <input type="number" id="valor" step="0.01" min="0.01" placeholder="0,00" required>
-                    </div>
+.btn-verde { background-color: var(--cor-verde-retro); }
+.btn-amarelo { background-color: var(--cor-amarelo-retro); }
+.btn-vermelho { background-color: var(--cor-vermelho-retro); color: #ffffff; }
+.btn-branco { background-color: #ffffff; }
+.btn-mini { padding: 4px 10px; font-size: 0.8rem; background-color: #f1f5f9; }
+.btn-full { width: 100%; margin-top: 10px; padding: 10px; font-size: 1rem; }
 
-                    <div class="campo-grupo">
-                        <label for="categoria">Categoria</label>
-                        <select id="categoria" required>
-                            <option value="Fatura" selected>Fatura / Cartão</option>
-                            <option value="Essencial">Essencial (Água, Luz, Casa)</option>
-                            <option value="Alimentacao">Alimentação</option>
-                            <option value="Transporte">Transporte</option>
-                            <option value="Superfluo">Consumo / Lazer</option>
-                            <option value="Outro">Outro</option>
-                            <option value="Salario">Salário / Renda Extra</option>
-                        </select>
-                    </div>
+/* =========================================
+   2. CABEÇALHO RETRÔ
+========================================= */
+.cabecalho {
+    background-color: #5eead4;
+    border-bottom: var(--borda-desenho);
+    padding: 14px 20px;
+    margin-bottom: 24px;
+}
 
-                    <div class="campo-grupo">
-                        <label for="tipo">Tipo (Auto)</label>
-                        <select id="tipo" required>
-                            <option value="saida" selected>Saída (-)</option>
-                            <option value="entrada">Entrada (+)</option>
-                        </select>
-                    </div>
+.cabecalho-conteudo {
+    max-width: 1400px;
+    margin: 0 auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
 
-                    <div class="campo-grupo">
-                        <label for="mes-lancamento">Mês</label>
-                        <input type="month" id="mes-lancamento" required>
-                    </div>
+.marca-topo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
 
-                    <button type="submit" class="btn-retro btn-verde btn-submit">+ Adicionar</button>
-                </form>
-            </section>
+.icone-marca { font-size: 1.6rem; }
+.marca-topo h1 { font-size: 1.35rem; color: var(--cor-tinta); }
 
-            <section class="tabela-secao" id="secao-extrato">
-                <div class="tabela-cabecalho">
-                    <h2>📋 Extrato de <span class="label-mes-atual">Mês</span></h2>
-                    <div class="acoes-extrato" data-html2canvas-ignore="true">
-                        <button id="btn-desfazer" class="btn-retro btn-mini oculto" title="Desfazer última ação (Ctrl+Z)">↩️ Desfazer</button>
-                        <button id="btn-refazer" class="btn-retro btn-mini oculto" title="Refazer ação (Ctrl+Y)">↪️ Refazer</button>
-                        <span class="badge-contagem" id="contagem-itens">0 itens</span>
-                    </div>
-                </div>
-                
-                <div class="tabela-scroll">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Descrição</th>
-                                <th>Categoria</th>
-                                <th>Tipo</th>
-                                <th>Valor</th>
-                                <th data-html2canvas-ignore="true">Ação</th>
-                            </tr>
-                        </thead>
-                        <tbody id="lista-transacoes"></tbody>
-                    </table>
-                </div>
-            </section>
+.controles-topo, .usuario-barra {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    background-color: var(--cor-cartao);
+    border: var(--borda-desenho);
+    box-shadow: var(--sombra-solida-pequena);
+    padding: 6px 12px;
+    border-radius: 12px;
+}
 
-        </div>
+.seletor-mes-grupo {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.88rem;
+    font-weight: 700;
+}
 
-        <!-- COLUNA DE GRÁFICOS -->
-        <aside class="coluna-graficos">
-            <div class="grafico-card">
-                <div class="grafico-topo">
-                    <h3>📊 Gastos por Mês</h3>
-                    <span class="dica-clique" data-html2canvas-ignore="true">Clique na torre para abrir o mês</span>
-                </div>
-                <div class="canvas-wrapper" id="wrapper-torres">
-                    <canvas id="grafico-torres"></canvas>
-                </div>
-            </div>
+.seletor-mes-grupo input {
+    padding: 4px 8px;
+    border: 2px solid var(--cor-tinta);
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    background: var(--cor-papel);
+    cursor: pointer;
+}
 
-            <div class="grafico-card">
-                <div class="grafico-topo">
-                    <h3>🍩 Gastos por Categoria (<span class="label-mes-atual">Mês</span>)</h3>
-                </div>
-                <div class="canvas-wrapper" id="wrapper-pizza">
-                    <canvas id="grafico-pizza"></canvas>
-                </div>
-            </div>
-        </aside>
+#status-usuario {
+    font-weight: 700;
+    font-size: 0.88rem;
+}
 
-    </main>
+/* =========================================
+   3. DASHBOARD E CARTÕES COM BORDA DE TINTA
+========================================= */
+.container-dashboard {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 0 20px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+}
 
-    <!-- MODAL DE LOGIN / CADASTRO -->
-    <div id="modal-auth" class="modal-fundo oculto" data-html2canvas-ignore="true">
-        <div class="modal-caixa">
-            <button id="btn-fechar-modal" class="btn-fechar">&times;</button>
-            
-            <div class="modal-abas">
-                <button id="aba-login" class="aba ativa">Entrar</button>
-                <button id="aba-cadastro" class="aba">Criar Conta</button>
-            </div>
+.coluna-principal, .coluna-graficos {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+}
 
-            <p id="aviso-motivo-auth" class="aviso-modal">
-                Entre ou crie uma conta para salvar seus dados na nuvem e gerar relatórios.
-            </p>
+.resumo-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+}
 
-            <form id="form-login">
-                <div class="campo-grupo">
-                    <label for="login-email">E-mail</label>
-                    <input type="email" id="login-email" placeholder="seu@email.com" required>
-                </div>
-                <div class="campo-grupo">
-                    <label for="login-senha">Senha</label>
-                    <input type="password" id="login-senha" placeholder="******" required>
-                </div>
-                <button type="submit" class="btn-retro btn-verde btn-full">Entrar e Continuar</button>
-            </form>
+.card {
+    background-color: var(--cor-cartao);
+    padding: 16px 18px;
+    border-radius: 14px;
+    border: var(--borda-desenho);
+    box-shadow: var(--sombra-solida);
+}
 
-            <form id="form-cadastro" class="oculto">
-                <div class="campo-grupo">
-                    <label for="cad-nome">Seu Nome</label>
-                    <input type="text" id="cad-nome" placeholder="Ex: João Silva" required>
-                </div>
-                <div class="campo-grupo">
-                    <label for="cad-email">E-mail</label>
-                    <input type="email" id="cad-email" placeholder="seu@email.com" required>
-                </div>
-                <div class="campo-grupo">
-                    <label for="cad-senha">Crie uma Senha (mín. 6 caracteres)</label>
-                    <input type="password" id="cad-senha" placeholder="Mínimo 6 caracteres" minlength="6" required>
-                </div>
-                <button type="submit" class="btn-retro btn-amarelo btn-full">Cadastrar e Salvar</button>
-            </form>
-        </div>
-    </div>
+.card h3 {
+    font-size: 0.82rem;
+    color: var(--cor-tinta);
+    text-transform: uppercase;
+    margin-bottom: 4px;
+}
 
-    <script src="script.js"></script>
-</body>
-</html>
+.card p {
+    font-family: 'Fredoka', sans-serif;
+    font-size: 1.45rem;
+    font-weight: 700;
+}
+
+.card-receita { background-color: #d1fae5; }
+.card-despesa { background-color: #ffe4e6; }
+.card-saldo { background-color: #dbeafe; }
+
+.alerta {
+    background-color: #fef08a;
+    border: var(--borda-desenho);
+    box-shadow: var(--sombra-solida);
+    color: var(--cor-tinta);
+    padding: 14px 16px;
+    border-radius: 12px;
+    font-size: 0.92rem;
+    font-weight: 600;
+}
+
+.oculto { display: none !important; }
+
+/* =========================================
+   4. FORMULÁRIO E TABELA
+========================================= */
+.formulario-secao, .tabela-secao, .grafico-card {
+    background-color: var(--cor-cartao);
+    padding: 20px;
+    border-radius: 14px;
+    border: var(--borda-desenho);
+    box-shadow: var(--sombra-solida);
+    width: 100%;
+}
+
+.formulario-secao h2, .tabela-secao h2, .grafico-card h3 {
+    font-size: 1.15rem;
+    color: var(--cor-tinta);
+}
+
+.formulario-secao h2 { margin-bottom: 14px; }
+
+#form-transacao {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1.3fr 1fr 1.2fr auto;
+    gap: 10px;
+    align-items: end;
+}
+
+.campo-grupo {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 6px;
+}
+
+.campo-grupo label {
+    font-size: 0.8rem;
+    font-weight: 700;
+    margin-bottom: 4px;
+    color: var(--cor-tinta);
+}
+
+.campo-grupo input, .campo-grupo select {
+    padding: 9px 10px;
+    border: 2px solid var(--cor-tinta);
+    border-radius: 10px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    background-color: var(--cor-papel);
+    color: var(--cor-tinta);
+    width: 100%;
+}
+
+.campo-grupo input:focus, .campo-grupo select:focus {
+    outline: none;
+    background-color: #ffffff;
+    box-shadow: 2px 2px 0px var(--cor-tinta);
+}
+
+.btn-submit { margin-bottom: 6px; padding: 10px 16px; }
+
+.tabela-cabecalho {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.acoes-extrato {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.badge-contagem {
+    background: var(--cor-amarelo-retro);
+    border: 2px solid var(--cor-tinta);
+    color: var(--cor-tinta);
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.tabela-scroll {
+    max-height: 360px;
+    overflow-y: auto;
+    overflow-x: auto;
+}
+
+table { width: 100%; border-collapse: collapse; text-align: left; }
+
+thead th {
+    background-color: var(--cor-papel);
+    color: var(--cor-tinta);
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    padding: 10px 12px;
+    border-bottom: 2.5px solid var(--cor-tinta);
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+
+tbody td {
+    padding: 10px 12px;
+    border-bottom: 1.5px dashed #cbd5e1;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.tag-categoria {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 12px;
+    border: 1.5px solid var(--cor-tinta);
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.linha-entrada td:nth-child(4) { color: #059669; font-weight: 700; }
+.linha-saida td:nth-child(4) { color: #e11d48; font-weight: 700; }
+
+.btn-excluir {
+    background-color: #ffe4e6;
+    color: #be123c;
+    border: 1.5px solid var(--cor-tinta);
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.btn-excluir:hover { background-color: #fecdd3; }
+
+/* =========================================
+   5. GRÁFICOS E MODAL
+========================================= */
+.grafico-topo {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.dica-clique {
+    font-size: 0.75rem;
+    color: var(--cor-tinta);
+    background: #fef08a;
+    border: 1.5px solid var(--cor-tinta);
+    padding: 3px 8px;
+    border-radius: 8px;
+    font-weight: 700;
+}
+
+.canvas-wrapper {
+    width: 100%;
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+canvas { max-width: 100%; display: block; }
+
+.modal-fundo {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(30, 41, 59, 0.65);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+    padding: 20px;
+}
+
+.modal-caixa {
+    background: var(--cor-cartao);
+    border: var(--borda-desenho);
+    box-shadow: 6px 6px 0px var(--cor-tinta);
+    width: 100%;
+    max-width: 400px;
+    padding: 28px;
+    border-radius: 16px;
+    position: relative;
+}
+
+.btn-fechar {
+    position: absolute;
+    top: 12px; right: 16px;
+    background: none;
+    border: none;
+    font-size: 1.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    color: var(--cor-tinta);
+}
+
+.modal-abas {
+    display: flex;
+    border-bottom: 2.5px solid var(--cor-tinta);
+    margin-bottom: 16px;
+}
+
+.aba {
+    flex: 1;
+    padding: 10px;
+    background: none;
+    border: none;
+    font-family: 'Fredoka', sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    color: var(--cor-tinta-suave);
+}
+
+.aba.ativa {
+    color: var(--cor-tinta);
+    background-color: var(--cor-amarelo-retro);
+    border-radius: 8px 8px 0 0;
+}
+
+.aviso-modal {
+    font-size: 0.85rem;
+    font-weight: 600;
+    background: #d1fae5;
+    border: 1.5px solid var(--cor-tinta);
+    color: var(--cor-tinta);
+    padding: 10px;
+    border-radius: 8px;
+    margin-bottom: 16px;
+}
+
+/* =========================================
+   6. RESPONSIVIDADE
+========================================= */
+@media (max-width: 1024px) {
