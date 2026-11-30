@@ -2,10 +2,13 @@
 // CONFIGURAÇÃO DO BACK-END (SUPABASE AUTH + REST)
 // =========================================
 const SUPABASE_URL = 'https://sufszeczfwfryceobuck.supabase.co';
-// Confirme em Project Settings > API se esta é a sua chave "anon public"
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN1ZnN6ZWN6ZndmcnljZW9idWNrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4NDEwOTcsImV4cCI6MjExMDQxNzA5N30.ggpQI1-Zx0T2Rfr5lVtJvHUQbPpUE0Gv_2j5dQTtfL4';
 
-let usuarioLogado = JSON.parse(localStorage.getItem('verde_usuario_logado')) || null;
+// Tempo limite de sessão por inatividade (em minutos)
+const TEMPO_SESSAO_MINUTOS = 30;
+
+// Usa sessionStorage (limpa ao fechar o navegador) + controle de expiração por tempo
+let usuarioLogado = JSON.parse(sessionStorage.getItem('verde_usuario_logado')) || null;
 
 function obterHeadersAuth() {
     const token = usuarioLogado?.access_token || SUPABASE_KEY;
@@ -17,6 +20,38 @@ function obterHeadersAuth() {
     };
 }
 
+// =========================================
+// SEGURANÇA: EXPIRAÇÃO AUTOMÁTICA DE SESSÃO
+// =========================================
+function verificarSessaoAtiva() {
+    if (!usuarioLogado) return false;
+    const agora = Date.now();
+
+    if (agora > usuarioLogado.expira_em) {
+        forcarLogoutPorSeguranca();
+        return false;
+    }
+
+    // Renova o tempo enquanto o usuário estiver interagindo
+    usuarioLogado.expira_em = agora + (TEMPO_SESSAO_MINUTOS * 60 * 1000);
+    sessionStorage.setItem('verde_usuario_logado', JSON.stringify(usuarioLogado));
+    return true;
+}
+
+function forcarLogoutPorSeguranca() {
+    sessionStorage.removeItem('verde_usuario_logado');
+    usuarioLogado = null;
+    pilhaDesfazer = [];
+    pilhaRefazer = [];
+    atualizarBotoesHistorico();
+    atualizarBarraUsuario();
+    carregarTransacoes();
+    abrirModalAuth('Sua sessão expirou por segurança. Faça login novamente para continuar.', null);
+}
+
+// Verifica a cada 1 minuto se a sessão expirou
+setInterval(verificarSessaoAtiva, 60000);
+
 const formTransacao = document.getElementById('form-transacao');
 const listaTransacoes = document.getElementById('lista-transacoes');
 const filtroMes = document.getElementById('filtro-mes');
@@ -25,13 +60,13 @@ const selectCategoria = document.getElementById('categoria');
 const selectTipo = document.getElementById('tipo');
 
 const CORES_CATEGORIAS = {
-    'Fatura': '#ef4444',
-    'Essencial': '#3b82f6',
-    'Alimentacao': '#f59e0b',
-    'Transporte': '#8b5cf6',
-    'Superfluo': '#ec4899',
-    'Outro': '#64748b',
-    'Salario': '#10b981'
+    'Fatura': '#fb7185',
+    'Essencial': '#60a5fa',
+    'Alimentacao': '#fbbf24',
+    'Transporte': '#a78bfa',
+    'Superfluo': '#f472b6',
+    'Outro': '#94a3b8',
+    'Salario': '#34d399'
 };
 
 const hoje = new Date();
@@ -51,10 +86,8 @@ function formatarMoeda(valor) {
 }
 
 function persistirDadosLocais() {
-    if (usuarioLogado) {
-        localStorage.setItem(`verde_dados_${usuarioLogado.email}`, JSON.stringify(transacoes));
-    } else {
-        localStorage.setItem('verde_dados_visitante', JSON.stringify(transacoes));
+    if (!usuarioLogado) {
+        sessionStorage.setItem('verde_dados_visitante', JSON.stringify(transacoes));
     }
 }
 
@@ -62,8 +95,8 @@ function persistirDadosLocais() {
 // COMUNICAÇÃO COM O BANCO NA NUVEM (SUPABASE)
 // =========================================
 async function carregarTransacoes() {
-    if (!usuarioLogado) {
-        transacoes = JSON.parse(localStorage.getItem('verde_dados_visitante')) || [];
+    if (!usuarioLogado || !verificarSessaoAtiva()) {
+        transacoes = JSON.parse(sessionStorage.getItem('verde_dados_visitante')) || [];
         atualizarInterface(true);
         return;
     }
@@ -74,15 +107,16 @@ async function carregarTransacoes() {
             { method: 'GET', headers: obterHeadersAuth() }
         );
 
+        if (resposta.status === 401) {
+            forcarLogoutPorSeguranca();
+            return;
+        }
+
         if (resposta.ok) {
             transacoes = await resposta.json();
-            persistirDadosLocais();
-        } else {
-            console.warn('Aviso ao ler nuvem:', await resposta.text());
-            transacoes = JSON.parse(localStorage.getItem(`verde_dados_${usuarioLogado.email}`)) || [];
         }
     } catch (erro) {
-        transacoes = JSON.parse(localStorage.getItem(`verde_dados_${usuarioLogado.email}`)) || [];
+        console.warn('Erro de conexão com a nuvem:', erro);
     }
 
     atualizarInterface(true);
@@ -90,7 +124,7 @@ async function carregarTransacoes() {
 
 async function salvarTransacaoNuvem(item) {
     persistirDadosLocais();
-    if (!usuarioLogado) return;
+    if (!usuarioLogado || !verificarSessaoAtiva()) return;
 
     try {
         const payload = {
@@ -109,15 +143,17 @@ async function salvarTransacaoNuvem(item) {
             body: JSON.stringify(payload)
         });
 
+        if (resposta.status === 401) {
+            forcarLogoutPorSeguranca();
+            return;
+        }
+
         if (resposta.ok) {
             const criados = await resposta.json();
             if (criados && criados.length > 0) {
-                item.id = criados[0].id;
-                persistirDadosLocais();
+                item.id = criados.id;
                 atualizarInterface(false);
             }
-        } else {
-            console.warn('Aviso ao salvar na nuvem:', await resposta.text());
         }
     } catch (erro) {
         console.warn('Sem conexão com a nuvem no momento:', erro);
@@ -126,7 +162,7 @@ async function salvarTransacaoNuvem(item) {
 
 async function excluirTransacaoNuvem(id) {
     persistirDadosLocais();
-    if (!usuarioLogado) return;
+    if (!usuarioLogado || !verificarSessaoAtiva()) return;
 
     try {
         await fetch(`${SUPABASE_URL}/rest/v1/transacoes?id=eq.${id}`, {
@@ -140,7 +176,7 @@ async function excluirTransacaoNuvem(id) {
 
 async function sincronizarListaCompletaNuvem() {
     persistirDadosLocais();
-    if (!usuarioLogado) return;
+    if (!usuarioLogado || !verificarSessaoAtiva()) return;
 
     try {
         await fetch(`${SUPABASE_URL}/rest/v1/transacoes?user_id=eq.${usuarioLogado.id}`, {
@@ -167,7 +203,6 @@ async function sincronizarListaCompletaNuvem() {
 
             if (resposta.ok) {
                 transacoes = await resposta.json();
-                persistirDadosLocais();
                 atualizarInterface(false);
             }
         }
@@ -233,22 +268,19 @@ document.addEventListener('keydown', (e) => {
 });
 
 // =========================================
-// AUTOMAÇÃO: CATEGORIA -> TIPO
+// AUTOMAÇÃO E INTERFACE
 // =========================================
 selectCategoria.addEventListener('change', () => {
     selectTipo.value = selectCategoria.value === 'Salario' ? 'entrada' : 'saida';
 });
 
-// =========================================
-// ATUALIZAÇÃO DA INTERFACE E CÁLCULOS
-// =========================================
 function atualizarBarraUsuario() {
     const statusEl = document.getElementById('status-usuario');
     const btnEntrar = document.getElementById('btn-abrir-auth');
     const btnSair = document.getElementById('btn-sair');
 
     if (usuarioLogado) {
-        statusEl.innerText = `☁️ ${usuarioLogado.nome}`;
+        statusEl.innerText = `🔒 ${usuarioLogado.nome}`;
         btnEntrar.classList.add('oculto');
         btnSair.classList.remove('oculto');
     } else {
@@ -264,7 +296,7 @@ function atualizarInterface(animar = true) {
     document.querySelectorAll('.label-mes-atual').forEach(el => el.innerText = mesSelecionado);
 
     let totalReceitas = 0;
-    let totalDespesas = 0;
+        let totalDespesas = 0;
 
     const transacoesDoMes = transacoes.filter(item => item.mes === mesSelecionado);
     document.getElementById('contagem-itens').innerText = `${transacoesDoMes.length} ${transacoesDoMes.length === 1 ? 'item' : 'itens'}`;
@@ -274,7 +306,7 @@ function atualizarInterface(animar = true) {
         if (item.tipo === 'entrada') totalReceitas += valorNum;
         else totalDespesas += valorNum;
 
-        const corCat = CORES_CATEGORIAS[item.categoria] || '#64748b';
+        const corCat = CORES_CATEGORIAS[item.categoria] || '#94a3b8';
         const tr = document.createElement('tr');
         tr.classList.add(item.tipo === 'entrada' ? 'linha-entrada' : 'linha-saida');
 
@@ -325,7 +357,7 @@ function verificarSaudeFinanceira(receitas, despesas) {
 }
 
 // =========================================
-// GRÁFICOS COM PONTILHADO SOBREPOSTO À TORRE
+// GRÁFICOS COM CONTORNO RETRÔ DESENHADO
 // =========================================
 function renderizarGraficosResponsivos(mesSelecionado, animar) {
     const wrapperTorres = document.getElementById('wrapper-torres');
@@ -375,14 +407,9 @@ function desenharFrameTorres(mesSelecionado, canvas, progresso) {
 
     const dadosPorMes = {};
     transacoes.forEach(item => {
-        if (!dadosPorMes[item.mes]) {
-            dadosPorMes[item.mes] = { gastos: 0, renda: 0 };
-        }
-        if (item.tipo === 'saida') {
-            dadosPorMes[item.mes].gastos += Number(item.valor);
-        } else {
-            dadosPorMes[item.mes].renda += Number(item.valor);
-        }
+        if (!dadosPorMes[item.mes]) dadosPorMes[item.mes] = { gastos: 0, renda: 0 };
+        if (item.tipo === 'saida') dadosPorMes[item.mes].gastos += Number(item.valor);
+        else dadosPorMes[item.mes].renda += Number(item.valor);
     });
 
     let meses = Object.keys(dadosPorMes).sort();
@@ -400,10 +427,10 @@ function desenharFrameTorres(mesSelecionado, canvas, progresso) {
     }
 
     if (meses.length === 0) {
-        ctx.fillStyle = '#64748b';
-        ctx.font = '14px sans-serif';
+        ctx.fillStyle = '#475569';
+        ctx.font = 'bold 13px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Lance um salário ou gasto para ver o gráfico', canvas.width / 2, canvas.height / 2);
+        ctx.fillText('Lance um salário ou gasto para desenhar o gráfico', canvas.width / 2, canvas.height / 2);
         return;
     }
 
@@ -433,7 +460,7 @@ function desenharFrameTorres(mesSelecionado, canvas, progresso) {
             const alturaRenda = (renda / maxValor) * areaAltura;
             const yRenda = baseY - alturaRenda;
 
-            ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
             ctx.beginPath();
             ctx.roundRect(x - 4, yRenda, larguraBarra + 8, alturaRenda, [6, 6, 0, 0]);
             ctx.fill();
@@ -445,23 +472,22 @@ function desenharFrameTorres(mesSelecionado, canvas, progresso) {
             const yGasto = baseY - alturaAtual;
 
             if (renda > 0) {
-                ctx.fillStyle = ultrapassouRenda ? '#ef4444' : '#10b981';
+                ctx.fillStyle = ultrapassouRenda ? '#fb7185' : '#34d399';
             } else {
-                ctx.fillStyle = mes === mesSelecionado ? '#0f766e' : '#64748b';
+                ctx.fillStyle = mes === mesSelecionado ? '#2dd4bf' : '#94a3b8';
             }
 
             ctx.beginPath();
             ctx.roundRect(x, yGasto, larguraBarra, alturaAtual, [6, 6, 0, 0]);
             ctx.fill();
 
-            if (mes === mesSelecionado) {
-                ctx.lineWidth = 2;
-                ctx.strokeStyle = '#1e293b';
-                ctx.stroke();
-            }
+            // Contorno de tinta estilo desenho
+            ctx.lineWidth = mes === mesSelecionado ? 3 : 2;
+            ctx.strokeStyle = '#1e293b';
+            ctx.stroke();
 
             if (progresso > 0.6) {
-                ctx.fillStyle = ultrapassouRenda ? '#dc2626' : '#1e293b';
+                ctx.fillStyle = '#1e293b';
                 ctx.font = 'bold 11px sans-serif';
                 ctx.textAlign = 'center';
                 const textoValor = gastos >= 1000 ? `R$${(gastos / 1000).toFixed(1)}k` : `R$${gastos.toFixed(0)}`;
@@ -472,7 +498,7 @@ function desenharFrameTorres(mesSelecionado, canvas, progresso) {
             }
         } else if (renda > 0 && progresso > 0.6) {
             const yRenda = baseY - (renda / maxValor) * areaAltura;
-            ctx.fillStyle = '#059669';
+            ctx.fillStyle = '#0f766e';
             ctx.font = 'bold 10px sans-serif';
             ctx.textAlign = 'center';
             const textoRenda = renda >= 1000 ? `R$${(renda / 1000).toFixed(1)}k` : `R$${renda.toFixed(0)}`;
@@ -481,7 +507,6 @@ function desenharFrameTorres(mesSelecionado, canvas, progresso) {
 
         if (renda > 0) {
             const yRenda = baseY - (renda / maxValor) * areaAltura;
-
             ctx.save();
             if (ultrapassouRenda) {
                 ctx.beginPath();
@@ -494,7 +519,7 @@ function desenharFrameTorres(mesSelecionado, canvas, progresso) {
 
             ctx.beginPath();
             ctx.setLineDash([4, 3]);
-            ctx.strokeStyle = ultrapassouRenda ? '#991b1b' : '#059669';
+            ctx.strokeStyle = ultrapassouRenda ? '#be123c' : '#0f766e';
             ctx.lineWidth = 2.5;
             ctx.moveTo(x - 6, yRenda);
             ctx.lineTo(x + larguraBarra + 6, yRenda);
@@ -504,7 +529,7 @@ function desenharFrameTorres(mesSelecionado, canvas, progresso) {
 
         const partesMes = mes.split('-');
         const labelCurto = partesMes.length === 2 ? `${partesMes[1]}/${partesMes[0].slice(2)}` : mes;
-        ctx.fillStyle = mes === mesSelecionado ? '#0f766e' : '#475569';
+        ctx.fillStyle = '#1e293b';
         ctx.font = mes === mesSelecionado ? 'bold 11px sans-serif' : '11px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(labelCurto, x + larguraBarra / 2, canvas.height - 12);
@@ -525,7 +550,7 @@ canvasTorresEl.addEventListener('mousemove', (e) => {
 });
 
 canvasTorresEl.addEventListener('click', (e) => {
-    const rect = canvasTorresEl.getBoundingClientRect();
+        const rect = canvasTorresEl.getBoundingClientRect();
     const clickX = e.clientX - rect.left;
     const clickY = e.clientY - rect.top;
 
@@ -542,9 +567,7 @@ canvasTorresEl.addEventListener('click', (e) => {
     }
 });
 
-// =========================================
-// GRÁFICO DE PIZZA ANIMADO (COM SALDO LIVRE)
-// =========================================
+// Gráfico de Pizza com Contorno Retrô
 function desenharFramePizza(mesSelecionado, canvas, progresso) {
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -566,10 +589,10 @@ function desenharFramePizza(mesSelecionado, canvas, progresso) {
     });
 
     if (totalSaidas === 0 && totalEntradas === 0) {
-        ctx.fillStyle = '#64748b';
-        ctx.font = '14px sans-serif';
+        ctx.fillStyle = '#475569';
+        ctx.font = 'bold 13px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Sem lançamentos registrados neste mês', canvas.width / 2, canvas.height / 2);
+        ctx.fillText('Sem lançamentos neste mês', canvas.width / 2, canvas.height / 2);
         return;
     }
 
@@ -578,17 +601,13 @@ function desenharFramePizza(mesSelecionado, canvas, progresso) {
         fatias.push({
             label: cat,
             valor: gastosPorCat[cat],
-            cor: CORES_CATEGORIAS[cat] || '#64748b'
+            cor: CORES_CATEGORIAS[cat] || '#94a3b8'
         });
     });
 
     const saldoLivre = totalEntradas - totalSaidas;
     if (saldoLivre > 0) {
-        fatias.push({
-            label: 'Saldo Livre',
-            valor: saldoLivre,
-            cor: '#10b981'
-        });
+        fatias.push({ label: 'Saldo Livre', valor: saldoLivre, cor: '#34d399' });
     }
 
     const baseTotal = Math.max(totalEntradas, totalSaidas);
@@ -609,8 +628,9 @@ function desenharFramePizza(mesSelecionado, canvas, progresso) {
         ctx.closePath();
         ctx.fillStyle = item.cor;
         ctx.fill();
+
         ctx.lineWidth = 2;
-        ctx.strokeStyle = '#ffffff';
+        ctx.strokeStyle = '#1e293b';
         ctx.stroke();
 
         anguloInicial += anguloFatia;
@@ -624,17 +644,24 @@ function desenharFramePizza(mesSelecionado, canvas, progresso) {
 
             ctx.fillStyle = item.cor;
             ctx.fillRect(legX, legY - 9, 12, 12);
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(legX, legY - 9, 12, 12);
+
             ctx.fillStyle = '#1e293b';
-            ctx.font = '11px sans-serif';
+            ctx.font = 'bold 11px sans-serif';
             ctx.textAlign = 'left';
             ctx.fillText(`${item.label} (${percentual}%)`, legX + 18, legY + 1);
         } else {
             const legendaY = 30 + i * 26;
             ctx.fillStyle = item.cor;
             ctx.fillRect(210, legendaY - 10, 14, 14);
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(210, legendaY - 10, 14, 14);
 
             ctx.fillStyle = '#1e293b';
-            ctx.font = '12px sans-serif';
+            ctx.font = 'bold 12px sans-serif';
             ctx.textAlign = 'left';
             ctx.fillText(`${item.label} (${percentual}%)`, 232, legendaY + 2);
         }
@@ -646,7 +673,7 @@ window.addEventListener('resize', () => {
 });
 
 // =========================================
-// ADICIONAR E EXCLUIR LANÇAMENTOS (COM HISTÓRICO)
+// ADICIONAR E EXCLUIR
 // =========================================
 formTransacao.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -734,11 +761,7 @@ formCadastro.addEventListener('submit', async (e) => {
         const resposta = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
             method: 'POST',
             headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                email,
-                password: senha,
-                data: { nome }
-            })
+            body: JSON.stringify({ email, password: senha, data: { nome } })
         });
 
         const dados = await resposta.json();
@@ -751,14 +774,15 @@ formCadastro.addEventListener('submit', async (e) => {
             id: dados.user.id,
             email: dados.user.email,
             nome: nome,
-            access_token: dados.access_token
+            access_token: dados.access_token,
+            expira_em: Date.now() + (TEMPO_SESSAO_MINUTOS * 60 * 1000)
         };
-        localStorage.setItem('verde_usuario_logado', JSON.stringify(usuarioLogado));
+        sessionStorage.setItem('verde_usuario_logado', JSON.stringify(usuarioLogado));
 
         for (const item of transacoes) {
             await salvarTransacaoNuvem(item);
         }
-        localStorage.removeItem('verde_dados_visitante');
+        sessionStorage.removeItem('verde_dados_visitante');
 
         finalizarAutenticacao();
     } catch (err) {
@@ -788,15 +812,16 @@ formLogin.addEventListener('submit', async (e) => {
             id: dados.user.id,
             email: dados.user.email,
             nome: dados.user.user_metadata?.nome || email.split('@'),
-            access_token: dados.access_token
+            access_token: dados.access_token,
+            expira_em: Date.now() + (TEMPO_SESSAO_MINUTOS * 60 * 1000)
         };
-        localStorage.setItem('verde_usuario_logado', JSON.stringify(usuarioLogado));
+        sessionStorage.setItem('verde_usuario_logado', JSON.stringify(usuarioLogado));
 
-        const dadosVisitante = JSON.parse(localStorage.getItem('verde_dados_visitante')) || [];
+        const dadosVisitante = JSON.parse(sessionStorage.getItem('verde_dados_visitante')) || [];
         for (const item of dadosVisitante) {
             await salvarTransacaoNuvem(item);
         }
-        localStorage.removeItem('verde_dados_visitante');
+        sessionStorage.removeItem('verde_dados_visitante');
 
         await carregarTransacoes();
         finalizarAutenticacao();
@@ -819,7 +844,7 @@ function finalizarAutenticacao() {
 }
 
 document.getElementById('btn-sair').addEventListener('click', async () => {
-    localStorage.removeItem('verde_usuario_logado');
+    sessionStorage.removeItem('verde_usuario_logado');
     usuarioLogado = null;
     pilhaDesfazer = [];
     pilhaRefazer = [];
@@ -829,10 +854,10 @@ document.getElementById('btn-sair').addEventListener('click', async () => {
 });
 
 // =========================================
-// BOTÕES DE SALVAR, PDF, JSON E ABRIR
+// BOTÕES DE SINCRONIZAR E PDF (SEM JSON)
 // =========================================
 document.getElementById('btn-salvar-conta').addEventListener('click', async () => {
-    if (!usuarioLogado) {
+    if (!usuarioLogado || !verificarSessaoAtiva()) {
         abrirModalAuth('Entre ou crie sua conta para salvar seus lançamentos na nuvem:', 'salvar');
     } else {
         await sincronizarListaCompletaNuvem();
@@ -841,7 +866,7 @@ document.getElementById('btn-salvar-conta').addEventListener('click', async () =
 });
 
 document.getElementById('btn-gerar-pdf').addEventListener('click', () => {
-    if (!usuarioLogado) {
+    if (!usuarioLogado || !verificarSessaoAtiva()) {
         abrirModalAuth('Entre ou crie uma conta rápida para exportar o relatório em PDF:', 'pdf');
     } else {
         gerarPDF();
@@ -867,38 +892,9 @@ function gerarPDF() {
     html2pdf().set(opcoes).from(elemento).save();
 }
 
-document.getElementById('btn-exportar-json').addEventListener('click', () => {
-    const dadosStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(transacoes, null, 2));
-    const link = document.createElement('a');
-    link.setAttribute("href", dadosStr);
-    link.setAttribute("download", `planilha_financeira_${filtroMes.value}.json`);
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-});
-
-document.getElementById('input-importar-json').addEventListener('change', async (e) => {
-    const arquivo = e.target.files[0];
-    if (!arquivo) return;
-    const leitor = new FileReader();
-    leitor.onload = async (evento) => {
-        try {
-            const dadosImportados = JSON.parse(evento.target.result);
-            if (Array.isArray(dadosImportados)) {
-                registrarEstadoAnterior();
-                transacoes = dadosImportados;
-                atualizarInterface(true);
-                await sincronizarListaCompletaNuvem();
-                alert('Planilha JSON carregada com sucesso!');
-            }
-        } catch (err) {
-            alert('Arquivo JSON inválido.');
-        }
-    };
-    leitor.readAsText(arquivo);
-});
-
 // Inicialização
+verificarSessaoAtiva();
 atualizarBarraUsuario();
 atualizarBotoesHistorico();
 carregarTransacoes();
+
