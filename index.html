@@ -4,15 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Caderno Financeiro Retrô</title>
-    <!-- Fontes Estilo Ilustrado / Caderno -->
     <link rel="preconnect" href="https://googleapis.com">
     <link rel="preconnect" href="https://gstatic.com" crossorigin>
     <link href="https://googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
-    <script src="https://cloudflare.com"></script>
+    <script src="https://cloudflare.com" defer></script>
 </head>
 <body>
 
+    <!-- CABEÇALHO -->
     <header class="cabecalho">
         <div class="cabecalho-conteudo">
             <div class="marca-topo">
@@ -20,30 +20,31 @@
                 <h1>Meu Caderno Financeiro</h1>
             </div>
 
-            <!-- Controles de Período e PDF -->
-            <div class="controles-topo" data-html2canvas-ignore="true">
+            <div class="controles-topo">
                 <div class="seletor-mes-grupo">
                     <label for="filtro-mes">Período:</label>
                     <input type="month" id="filtro-mes">
                 </div>
-                <button id="btn-salvar-conta" class="btn-retro btn-amarelo">💾 Sincronizar</button>
-                <button id="btn-gerar-pdf" class="btn-retro btn-branco">📄 Gerar PDF</button>
+                <button type="button" id="btn-abrir-offline" class="btn-retro btn-amarelo">📂 Offline</button>
+                <button type="button" id="btn-salvar-conta" class="btn-retro btn-verde">💾 Sincronizar</button>
+                <button type="button" id="btn-gerar-pdf" class="btn-retro btn-branco">📄 Gerar PDF</button>
             </div>
 
-            <!-- Área de Usuário / Login -->
-            <div class="usuario-barra" data-html2canvas-ignore="true">
+            <div class="usuario-barra">
                 <span id="status-usuario">Modo Visitante</span>
-                <button id="btn-abrir-auth" class="btn-retro btn-verde">Entrar / Cadastrar</button>
-                <button id="btn-sair" class="btn-retro btn-vermelho oculto">Sair</button>
+                <button type="button" id="btn-abrir-auth" class="btn-retro btn-verde">Entrar / Cadastrar</button>
+                <button type="button" id="btn-sair" class="btn-retro btn-vermelho oculto">Sair</button>
             </div>
         </div>
     </header>
 
-    <main class="container-dashboard" id="area-impressao-pdf">
+    <!-- DASHBOARD PRINCIPAL -->
+    <main id="area-impressao-pdf" class="container-dashboard">
         
-        <!-- COLUNA PRINCIPAL -->
+        <!-- COLUNA ESQUERDA -->
         <div class="coluna-principal">
             
+            <!-- CARDS DE RESUMO -->
             <section class="resumo-cards">
                 <div class="card card-receita">
                     <h3>Entradas (<span class="label-mes-atual">Mês</span>)</h3>
@@ -59,27 +60,29 @@
                 </div>
             </section>
 
-            <section id="alerta-ods" class="alerta oculto">
+            <!-- ALERTA DE SAÚDE FINANCEIRA -->
+            <div id="alerta-ods" class="alerta oculto">
                 <strong>💡 Atenção:</strong> <span id="mensagem-alerta"></span>
-            </section>
+            </div>
 
+            <!-- FORMULÁRIO DE NOVO LANÇAMENTO -->
             <section class="formulario-secao" data-html2canvas-ignore="true">
-                <h2>✏️ Novo Lançamento (Atual ou Futuro)</h2>
+                <h2>✏ Novo Lançamento (Atual ou Futuro)</h2>
                 <form id="form-transacao">
                     <div class="campo-grupo">
                         <label for="descricao">Descrição</label>
-                        <input type="text" id="descricao" placeholder="Ex: Fatura Cartão, Salário..." required>
+                        <input type="text" id="descricao" placeholder="Ex: Mercado, Aluguel..." maxlength="100" required>
                     </div>
 
                     <div class="campo-grupo">
                         <label for="valor">Valor Total (R$)</label>
-                        <input type="number" id="valor" step="0.01" min="0.01" placeholder="0,00" required>
+                        <input type="number" id="valor" step="0.01" min="0.01" max="999999999" placeholder="0,00" required>
                     </div>
 
                     <div class="campo-grupo">
                         <label for="categoria">Categoria</label>
-                        <select id="categoria" required>
-                            <option value="Fatura" selected>Fatura / Cartão</option>
+                        <select id="categoria">
+                            <option value="Fatura">Fatura / Cartão</option>
                             <option value="Essencial">Essencial (Água, Luz, Casa)</option>
                             <option value="Alimentacao">Alimentação</option>
                             <option value="Transporte">Transporte</option>
@@ -91,8 +94,8 @@
 
                     <div class="campo-grupo">
                         <label for="tipo">Tipo (Auto)</label>
-                        <select id="tipo" required>
-                            <option value="saida" selected>Saída (-)</option>
+                        <select id="tipo">
+                            <option value="saida">Saída (-)</option>
                             <option value="entrada">Entrada (+)</option>
                         </select>
                     </div>
@@ -104,8 +107,8 @@
 
                     <button type="submit" class="btn-retro btn-verde btn-submit">+ Adicionar</button>
 
-                    <!-- Barra de Parcelamento -->
-                    <div class="barra-parcelamento" id="container-parcelamento">
+                    <!-- BARRA DE PARCELAMENTO -->
+                    <div id="container-parcelamento" class="barra-parcelamento">
                         <label class="checkbox-retro">
                             <input type="checkbox" id="check-parcelado">
                             <span>💳 Compra parcelada?</span>
@@ -124,7 +127,7 @@
                                 <option value="9">9x</option>
                                 <option value="10">10x</option>
                                 <option value="11">11x</option>
-                                <option value="12" selected>12x</option>
+                                <option value="12">12x</option>
                                 <option value="18">18x</option>
                                 <option value="24">24x</option>
                             </select>
@@ -133,16 +136,18 @@
                     </div>
                 </form>
             </section>
-            <section class="tabela-secao" id="secao-extrato">
+
+            <!-- TABELA DE EXTRATO -->
+            <section id="secao-extrato" class="tabela-secao">
                 <div class="tabela-cabecalho">
                     <h2>📋 Extrato de <span class="label-mes-atual">Mês</span></h2>
                     <div class="acoes-extrato" data-html2canvas-ignore="true">
-                        <button id="btn-desfazer" class="btn-retro btn-mini oculto" title="Desfazer última ação (Ctrl+Z)">↩️ Desfazer</button>
-                        <button id="btn-refazer" class="btn-retro btn-mini oculto" title="Refazer ação (Ctrl+Y)">↪️ Refazer</button>
-                        <span class="badge-contagem" id="contagem-itens">0 itens</span>
+                        <button type="button" id="btn-desfazer" class="btn-retro btn-mini oculto">↩ Desfazer</button>
+                        <button type="button" id="btn-refazer" class="btn-retro btn-mini oculto">↪ Refazer</button>
+                        <span id="contagem-itens" class="badge-contagem">0 itens</span>
                     </div>
                 </div>
-                
+
                 <div class="tabela-scroll">
                     <table>
                         <thead>
@@ -158,17 +163,16 @@
                     </table>
                 </div>
             </section>
-
         </div>
 
-        <!-- COLUNA DE GRÁFICOS -->
-        <aside class="coluna-graficos">
+        <!-- COLUNA DIREITA: GRÁFICOS -->
+        <div class="coluna-graficos">
             <div class="grafico-card">
                 <div class="grafico-topo">
                     <h3>📊 Gastos por Mês</h3>
                     <span class="dica-clique" data-html2canvas-ignore="true">Clique na torre para abrir o mês</span>
                 </div>
-                <div class="canvas-wrapper" id="wrapper-torres">
+                <div id="wrapper-torres" class="canvas-wrapper">
                     <canvas id="grafico-torres"></canvas>
                 </div>
             </div>
@@ -177,58 +181,26 @@
                 <div class="grafico-topo">
                     <h3>🍩 Gastos por Categoria (<span class="label-mes-atual">Mês</span>)</h3>
                 </div>
-                <div class="canvas-wrapper" id="wrapper-pizza">
+                <div id="wrapper-pizza" class="canvas-wrapper">
                     <canvas id="grafico-pizza"></canvas>
                 </div>
             </div>
-        </aside>
-
+        </div>
     </main>
 
-    <!-- MODAL DE LOGIN / CADASTRO -->
-    <div id="modal-auth" class="modal-fundo oculto" data-html2canvas-ignore="true">
-        <div class="modal-caixa">
-            <button id="btn-fechar-modal" class="btn-fechar">&times;</button>
+    <!-- MODAL DE MODO OFFLINE / BACKUP JSON -->
+    <div id="modal-offline" class="modal-fundo oculto">
+        <div class="modal-caixa modal-offline-caixa">
+            <button type="button" id="btn-fechar-offline" class="btn-fechar">&times;</button>
             
-            <div class="modal-abas">
-                <button id="aba-login" class="aba ativa">Entrar</button>
-                <button id="aba-cadastro" class="aba">Criar Conta</button>
+            <div class="offline-cabecalho">
+                <h2>📂 Modo Offline & Backup</h2>
+                <p id="status-modo-offline" class="aviso-modal">
+                    Você está no <strong>Modo Visitante</strong>. Exporte um arquivo <code>.json</code> para guardar seus dados no dispositivo ou abra um backup anterior.
+                </p>
             </div>
 
-            <p id="aviso-motivo-auth" class="aviso-modal">
-                Entre ou crie uma conta para salvar seus dados na nuvem e gerar relatórios.
-            </p>
-
-            <form id="form-login">
-                <div class="campo-grupo">
-                    <label for="login-email">E-mail</label>
-                    <input type="email" id="login-email" placeholder="seu@email.com" required>
-                </div>
-                <div class="campo-grupo">
-                    <label for="login-senha">Senha</label>
-                    <input type="password" id="login-senha" placeholder="******" required>
-                </div>
-                <button type="submit" class="btn-retro btn-verde btn-full">Entrar e Continuar</button>
-            </form>
-
-            <form id="form-cadastro" class="oculto">
-                <div class="campo-grupo">
-                    <label for="cad-nome">Seu Nome</label>
-                    <input type="text" id="cad-nome" placeholder="Ex: João Silva" required>
-                </div>
-                <div class="campo-grupo">
-                    <label for="cad-email">E-mail</label>
-                    <input type="email" id="cad-email" placeholder="seu@email.com" required>
-                </div>
-                <div class="campo-grupo">
-                    <label for="cad-senha">Crie uma Senha (mín. 6 caracteres)</label>
-                    <input type="password" id="cad-senha" placeholder="Mínimo 6 caracteres" minlength="6" required>
-                </div>
-                <button type="submit" class="btn-retro btn-amarelo btn-full">Cadastrar e Salvar</button>
-            </form>
-        </div>
-    </div>
-
-    <script src="script.js"></script>
-</body>
-</html>
+            <div class="offline-opcoes">
+                <div class="offline-card-acao">
+                    <h3>1. Salvar Backup no Dispositivo</h3>
+                    <p>Gera um arquivo <code>.json</code> seguro com todos os seus lançamentos cadastrados.</p>
