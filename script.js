@@ -1,4 +1,3 @@
-// =========================================
 // CONFIGURAÇÃO DO BACK-END (SUPABASE AUTH + REST)
 // =========================================
 const SUPABASE_URL = 'https://sufszeczfwfryceobuck.supabase.co';
@@ -7,7 +6,12 @@ const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 // Tempo limite de sessão por inatividade (em minutos)
 const TEMPO_SESSAO_MINUTOS = 30;
 
-// Usa sessionStorage (limpa ao fechar o navegador) + controle de expiração por tempo
+// Limites de segurança para importação de JSON
+const MAX_TAMANHO_JSON_BYTES = 2 * 1024 * 1024; // 2 MB
+const MAX_ITENS_IMPORTACAO = 5000;
+const CATEGORIAS_PERMITIDAS = ['Fatura', 'Essencial', 'Alimentacao', 'Transporte', 'Superfluo', 'Outro', 'Salario'];
+const TIPOS_PERMITIDOS = ['entrada', 'saida'];
+
 let usuarioLogado = JSON.parse(sessionStorage.getItem('verde_usuario_logado')) || null;
 
 function obterHeadersAuth() {
@@ -32,7 +36,6 @@ function verificarSessaoAtiva() {
         return false;
     }
 
-    // Renova o tempo enquanto o usuário estiver interagindo
     usuarioLogado.expira_em = agora + (TEMPO_SESSAO_MINUTOS * 60 * 1000);
     sessionStorage.setItem('verde_usuario_logado', JSON.stringify(usuarioLogado));
     return true;
@@ -49,7 +52,6 @@ function forcarLogoutPorSeguranca() {
     abrirModalAuth('Sua sessão expirou por segurança. Faça login novamente para continuar.', null);
 }
 
-// Verifica a cada 1 minuto se a sessão expirou
 setInterval(verificarSessaoAtiva, 60000);
 
 const formTransacao = document.getElementById('form-transacao');
@@ -92,6 +94,79 @@ function persistirDadosLocais() {
 }
 
 // =========================================
+// SEGURANÇA: SANITIZAÇÃO E VALIDAÇÃO DE JSON
+// =========================================
+function sanitizarTexto(texto) {
+    if (typeof texto !== 'string') return 'Lançamento';
+    // Remove tags HTML e caracteres de controle perigosos
+    const limpo = texto
+        .replace(/<[^>]*>?/gm, '')
+        .replace(/[\u0000-\u001F\u007F]/g, '')
+        .trim();
+    return (limpo || 'Lançamento').slice(0, 100);
+}
+
+function validarESanitizarBackupJSON(conteudoBruto) {
+    // Aceita tanto um array direto quanto um objeto wrapper { transacoes: [...] }
+    let listaBruta = null;
+
+    if (Array.isArray(conteudoBruto)) {
+        listaBruta = conteudoBruto;
+    } else if (conteudoBruto && typeof conteudoBruto === 'object' && Array.isArray(conteudoBruto.transacoes)) {
+        listaBruta = conteudoBruto.transacoes;
+    } else {
+        throw new Error('Estrutura inválida: o arquivo deve conter uma lista de lançamentos.');
+    }
+
+    if (listaBruta.length === 0) {
+        throw new Error('O arquivo JSON está vazio.');
+    }
+
+    if (listaBruta.length > MAX_ITENS_IMPORTACAO) {
+        throw new Error(`Limite excedido: máximo de ${MAX_ITENS_IMPORTACAO} lançamentos por arquivo.`);
+    }
+
+    const itensValidados = [];
+    const regexMes = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+    listaBruta.forEach((item, index) => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+            throw new Error(`Registro #${index + 1} está corrompido.`);
+        }
+
+        const valorNum = Number(item.valor);
+        if (!Number.isFinite(valorNum) || valorNum <= 0 || valorNum > 999999999) {
+            throw new Error(`Registro #${index + 1} possui um valor financeiro inválido.`);
+        }
+
+        const mesStr = String(item.mes || '').trim();
+        if (!regexMes.test(mesStr)) {
+            throw new Error(`Registro #${index + 1} possui data/mês inválido (esperado AAAA-MM).`);
+        }
+
+        const tipoStr = String(item.tipo || '').trim().toLowerCase();
+        if (!TIPOS_PERMITIDOS.includes(tipoStr)) {
+            throw new Error(`Registro #${index + 1} possui tipo inválido (deve ser entrada ou saída).`);
+        }
+
+        const categoriaStr = CATEGORIAS_PERMITIDAS.includes(item.categoria)
+            ? item.categoria
+            : 'Outro';
+
+        itensValidados.push({
+            id: Date.now() + index,
+            descricao: sanitizarTexto(item.descricao),
+            valor: Number(valorNum.toFixed(2)),
+            mes: mesStr,
+            tipo: tipoStr,
+            categoria: categoriaStr
+        });
+    });
+
+    return itensValidados;
+}
+
+// =========================================
 // COMUNICAÇÃO COM O BANCO NA NUVEM (SUPABASE)
 // =========================================
 async function carregarTransacoes() {
@@ -130,8 +205,8 @@ async function salvarTransacaoNuvem(item) {
         const payload = {
             user_id: usuarioLogado.id,
             usuario_email: usuarioLogado.email,
-            descricao: item.descricao,
-            valor: item.valor,
+            descricao: sanitizarTexto(item.descricao),
+            valor: Number(item.valor),
             mes: item.mes,
             tipo: item.tipo,
             categoria: item.categoria
@@ -151,7 +226,7 @@ async function salvarTransacaoNuvem(item) {
         if (resposta.ok) {
             const criados = await resposta.json();
             if (criados && criados.length > 0) {
-                item.id = criados.id;
+                item.id = criados[0].id;
                 atualizarInterface(false);
             }
         }
@@ -176,20 +251,25 @@ async function excluirTransacaoNuvem(id) {
 
 async function sincronizarListaCompletaNuvem() {
     persistirDadosLocais();
-    if (!usuarioLogado || !verificarSessaoAtiva()) return;
+    if (!usuarioLogado || !verificarSessaoAtiva()) return false;
 
     try {
-        await fetch(`${SUPABASE_URL}/rest/v1/transacoes?user_id=eq.${usuarioLogado.id}`, {
+        const delResp = await fetch(`${SUPABASE_URL}/rest/v1/transacoes?user_id=eq.${usuarioLogado.id}`, {
             method: 'DELETE',
             headers: obterHeadersAuth()
         });
+
+        if (delResp.status === 401) {
+            forcarLogoutPorSeguranca();
+            return false;
+        }
 
         if (transacoes.length > 0) {
             const lote = transacoes.map(t => ({
                 user_id: usuarioLogado.id,
                 usuario_email: usuarioLogado.email,
-                descricao: t.descricao,
-                valor: t.valor,
+                descricao: sanitizarTexto(t.descricao),
+                valor: Number(t.valor),
                 mes: t.mes,
                 tipo: t.tipo,
                 categoria: t.categoria
@@ -204,10 +284,14 @@ async function sincronizarListaCompletaNuvem() {
             if (resposta.ok) {
                 transacoes = await resposta.json();
                 atualizarInterface(false);
+                return true;
             }
+            return false;
         }
+        return true;
     } catch (erro) {
         console.warn('Erro ao sincronizar lista:', erro);
+        return false;
     }
 }
 
@@ -284,7 +368,6 @@ selectCategoria.addEventListener('change', () => {
     }
 });
 
-// Controle visual do parcelamento e cálculo prévio da parcela
 const checkParcelado = document.getElementById('check-parcelado');
 const opcoesParcelas = document.getElementById('opcoes-parcelas');
 const qtdParcelas = document.getElementById('qtd-parcelas');
@@ -336,7 +419,7 @@ function atualizarInterface(animar = true) {
     document.querySelectorAll('.label-mes-atual').forEach(el => el.innerText = mesSelecionado);
 
     let totalReceitas = 0;
-        let totalDespesas = 0;
+    let totalDespesas = 0;
 
     const transacoesDoMes = transacoes.filter(item => item.mes === mesSelecionado);
     document.getElementById('contagem-itens').innerText = `${transacoesDoMes.length} ${transacoesDoMes.length === 1 ? 'item' : 'itens'}`;
@@ -350,15 +433,33 @@ function atualizarInterface(animar = true) {
         const tr = document.createElement('tr');
         tr.classList.add(item.tipo === 'entrada' ? 'linha-entrada' : 'linha-saida');
 
-        tr.innerHTML = `
-            <td>${item.descricao}</td>
-            <td><span class="tag-categoria" style="background-color: ${corCat};">${item.categoria}</span></td>
-            <td>${item.tipo === 'entrada' ? 'Entrada' : 'Saída'}</td>
-            <td>${formatarMoeda(valorNum)}</td>
-            <td data-html2canvas-ignore="true">
-                <button class="btn-excluir" onclick="removerTransacao(${item.id})">Excluir</button>
-            </td>
-        `;
+        // Criação segura via DOM (textContent) para prevenir XSS em arquivos importados
+        const tdDesc = document.createElement('td');
+        tdDesc.textContent = item.descricao;
+
+        const tdCat = document.createElement('td');
+        const spanCat = document.createElement('span');
+        spanCat.className = 'tag-categoria';
+        spanCat.style.backgroundColor = corCat;
+        spanCat.textContent = item.categoria;
+        tdCat.appendChild(spanCat);
+
+        const tdTipo = document.createElement('td');
+        tdTipo.textContent = item.tipo === 'entrada' ? 'Entrada' : 'Saída';
+
+        const tdValor = document.createElement('td');
+        tdValor.textContent = formatarMoeda(valorNum);
+
+        const tdAcao = document.createElement('td');
+        tdAcao.setAttribute('data-html2canvas-ignore', 'true');
+        const btnExcluir = document.createElement('button');
+        btnExcluir.type = 'button';
+        btnExcluir.className = 'btn-excluir';
+        btnExcluir.textContent = 'Excluir';
+        btnExcluir.addEventListener('click', () => removerTransacao(item.id));
+        tdAcao.appendChild(btnExcluir);
+
+        tr.append(tdDesc, tdCat, tdTipo, tdValor, tdAcao);
         listaTransacoes.appendChild(tr);
     });
 
@@ -521,7 +622,6 @@ function desenharFrameTorres(mesSelecionado, canvas, progresso) {
             ctx.roundRect(x, yGasto, larguraBarra, alturaAtual, [6, 6, 0, 0]);
             ctx.fill();
 
-            // Contorno de tinta estilo desenho
             ctx.lineWidth = mes === mesSelecionado ? 3 : 2;
             ctx.strokeStyle = '#1e293b';
             ctx.stroke();
@@ -590,7 +690,7 @@ canvasTorresEl.addEventListener('mousemove', (e) => {
 });
 
 canvasTorresEl.addEventListener('click', (e) => {
-        const rect = canvasTorresEl.getBoundingClientRect();
+    const rect = canvasTorresEl.getBoundingClientRect();
     const clickX = e.clientX - rect.left;
     const clickY = e.clientY - rect.top;
 
@@ -607,7 +707,6 @@ canvasTorresEl.addEventListener('click', (e) => {
     }
 });
 
-// Gráfico de Pizza com Contorno Retrô
 function desenharFramePizza(mesSelecionado, canvas, progresso) {
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -715,7 +814,6 @@ window.addEventListener('resize', () => {
 // =========================================
 // ADICIONAR E EXCLUIR
 // =========================================
-// Função auxiliar para somar meses (ex: '2026-11' + 2 -> '2027-01')
 function adicionarMeses(mesAnoStr, mesesParaSomar) {
     const [anoStr, mesStr] = mesAnoStr.split('-');
     let ano = parseInt(anoStr, 10);
@@ -729,7 +827,7 @@ formTransacao.addEventListener('submit', async (e) => {
     e.preventDefault();
     registrarEstadoAnterior();
 
-    const descricaoBase = document.getElementById('descricao').value.trim();
+    const descricaoBase = sanitizarTexto(document.getElementById('descricao').value);
     const valorTotal = parseFloat(document.getElementById('valor').value);
     const mesInicial = mesLancamento.value;
     const tipoSelecionado = selectTipo.value;
@@ -799,6 +897,136 @@ filtroMes.addEventListener('change', () => {
 });
 
 // =========================================
+// CONTROLE DO PAINEL OFFLINE & BACKUP JSON
+// =========================================
+const modalOffline = document.getElementById('modal-offline');
+
+function abrirModalOffline() {
+    const statusModoEl = document.getElementById('status-modo-offline');
+    const textoImportarEl = document.getElementById('texto-importar-offline');
+    const blocoMigrarEl = document.getElementById('bloco-migrar-nuvem');
+
+    if (usuarioLogado && verificarSessaoAtiva()) {
+        statusModoEl.innerHTML = `Você está conectado como <strong>${usuarioLogado.nome}</strong>. Ao abrir um arquivo JSON aqui, ele será validado e salvo <strong>diretamente no seu banco de dados na nuvem</strong>.`;
+        textoImportarEl.innerHTML = 'Selecione um arquivo <code>.json</code> para importar e sincronizar automaticamente na sua conta.';
+        blocoMigrarEl.classList.add('oculto');
+    } else {
+        statusModoEl.innerHTML = 'Você está no <strong>Modo Visitante</strong>. Exporte um arquivo <code>.json</code> para guardar seus dados no dispositivo ou abra um backup anterior.';
+        textoImportarEl.innerHTML = 'Carrega um arquivo <code>.json</code> válido para visualizar ou continuar editando localmente.';
+        blocoMigrarEl.classList.remove('oculto');
+    }
+
+    modalOffline.classList.remove('oculto');
+}
+
+document.getElementById('btn-abrir-offline').addEventListener('click', abrirModalOffline);
+document.getElementById('btn-fechar-offline').addEventListener('click', () => {
+    modalOffline.classList.add('oculto');
+});
+
+document.getElementById('btn-offline-ir-login').addEventListener('click', () => {
+    modalOffline.classList.add('oculto');
+    abrirModalAuth('Entre ou crie uma conta para salvar os dados carregados diretamente na nuvem.', 'salvar');
+});
+
+// Exportar Backup JSON
+document.getElementById('btn-exportar-json').addEventListener('click', () => {
+    if (transacoes.length === 0) {
+        alert('Não há lançamentos cadastrados para exportar ainda.');
+        return;
+    }
+
+    const pacoteBackup = {
+        app: 'CadernoFinanceiroRetro',
+        versao: 1,
+        exportadoEm: new Date().toISOString(),
+        transacoes: transacoes.map(t => ({
+            descricao: sanitizarTexto(t.descricao),
+            valor: Number(t.valor),
+            mes: t.mes,
+            tipo: t.tipo,
+            categoria: t.categoria
+        }))
+    };
+
+    const conteudo = JSON.stringify(pacoteBackup, null, 2);
+    const blob = new Blob([conteudo], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `caderno_financeiro_backup_${filtroMes.value}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+});
+
+// Importar Backup JSON com Validação e Sincronização Automática
+document.getElementById('input-importar-json').addEventListener('change', (e) => {
+    const arquivo = e.target.files[0];
+    e.target.value = '';
+    if (!arquivo) return;
+
+    if (!arquivo.name.toLowerCase().endsWith('.json')) {
+        alert('Por segurança, selecione apenas arquivos com extensão .json.');
+        return;
+    }
+
+    if (arquivo.size > MAX_TAMANHO_JSON_BYTES) {
+        alert('Arquivo muito grande. O limite máximo permitido é 2 MB.');
+        return;
+    }
+
+    const leitor = new FileReader();
+    leitor.onload = async (evento) => {
+        try {
+            const jsonAnalisado = JSON.parse(evento.target.result);
+            const itensSeguros = validarESanitizarBackupJSON(jsonAnalisado);
+            const mesclar = document.getElementById('check-mesclar-json').checked;
+
+            registrarEstadoAnterior();
+
+            if (mesclar) {
+                transacoes = [...transacoes, ...itensSeguros];
+            } else {
+                transacoes = itensSeguros;
+            }
+
+            const mesesOrdenados = [...new Set(transacoes.map(t => t.mes))].sort();
+            if (mesesOrdenados.length > 0 && !mesesOrdenados.includes(filtroMes.value)) {
+                const ultimoMes = mesesOrdenados[mesesOrdenados.length - 1];
+                filtroMes.value = ultimoMes;
+                mesLancamento.value = ultimoMes;
+            }
+
+            persistirDadosLocais();
+            atualizarInterface(true);
+            modalOffline.classList.add('oculto');
+
+            if (usuarioLogado && verificarSessaoAtiva()) {
+                const sincronizou = await sincronizarListaCompletaNuvem();
+                if (sincronizou) {
+                    alert(`✅ ${itensSeguros.length} lançamento(s) carregado(s) e salvo(s) diretamente no banco de dados da sua conta!`);
+                } else {
+                    alert('⚠️ Os dados foram carregados na tela, mas houve falha ao conectar com a nuvem. Clique em "Sincronizar" para tentar novamente.');
+                }
+            } else {
+                alert(`✅ ${itensSeguros.length} lançamento(s) carregado(s) no Modo Offline! Quando quiser salvar na nuvem, basta entrar na sua conta.`);
+            }
+        } catch (erro) {
+            alert(`❌ Falha ao abrir arquivo: ${erro.message || 'Arquivo JSON inválido ou corrompido.'}`);
+        }
+    };
+
+    leitor.onerror = () => {
+        alert('❌ Não foi possível ler o arquivo selecionado.');
+    };
+
+    leitor.readAsText(arquivo, 'UTF-8');
+});
+
+// =========================================
 // CONTROLE DE LOGIN / CADASTRO REAL NO SUPABASE
 // =========================================
 const modalAuth = document.getElementById('modal-auth');
@@ -837,8 +1065,8 @@ abaCadastro.addEventListener('click', () => {
 
 formCadastro.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const nome = document.getElementById('cad-nome').value;
-    const email = document.getElementById('cad-email').value;
+    const nome = sanitizarTexto(document.getElementById('cad-nome').value);
+    const email = document.getElementById('cad-email').value.trim();
     const senha = document.getElementById('cad-senha').value;
 
     try {
@@ -876,7 +1104,7 @@ formCadastro.addEventListener('submit', async (e) => {
 
 formLogin.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const email = document.getElementById('login-email').value;
+    const email = document.getElementById('login-email').value.trim();
     const senha = document.getElementById('login-senha').value;
 
     try {
@@ -895,7 +1123,7 @@ formLogin.addEventListener('submit', async (e) => {
         usuarioLogado = {
             id: dados.user.id,
             email: dados.user.email,
-            nome: dados.user.user_metadata?.nome || email.split('@'),
+            nome: dados.user.user_metadata?.nome || email.split('@')[0],
             access_token: dados.access_token,
             expira_em: Date.now() + (TEMPO_SESSAO_MINUTOS * 60 * 1000)
         };
@@ -938,7 +1166,7 @@ document.getElementById('btn-sair').addEventListener('click', async () => {
 });
 
 // =========================================
-// BOTÕES DE SINCRONIZAR E PDF (SEM JSON)
+// BOTÕES DE SINCRONIZAR E PDF
 // =========================================
 document.getElementById('btn-salvar-conta').addEventListener('click', async () => {
     if (!usuarioLogado || !verificarSessaoAtiva()) {
@@ -972,7 +1200,7 @@ async function gerarPDF() {
     const escalaAjustada = alturaConteudo > 740 ? Math.max(1.1, 1.8 * (740 / alturaConteudo)) : 1.8;
 
     const opcoes = {
-        margin:,
+        margin: 8,
         filename: `Caderno_Financeiro_${filtroMes.value}.pdf`,
         image: { type: 'jpeg', quality: 0.98 },
         html2canvas: {
@@ -995,7 +1223,6 @@ async function gerarPDF() {
         renderizarGraficosResponsivos(filtroMes.value, false);
     }
 }
-
 
 // Inicialização
 verificarSessaoAtiva();
