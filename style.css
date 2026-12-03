@@ -50,6 +50,8 @@ body {
     cursor: pointer;
     transition: transform 0.1s ease, box-shadow 0.1s ease;
     white-space: nowrap;
+    display: inline-block;
+    text-align: center;
 }
 
 .btn-retro:hover {
@@ -334,7 +336,7 @@ tbody td {
 .btn-excluir:hover { background-color: #fecdd3; }
 
 /* =========================================
-   5. GRÁFICOS E MODAL
+   5. GRÁFICOS E MODAIS
 ========================================= */
 .grafico-topo {
     display: flex;
@@ -382,10 +384,16 @@ canvas { max-width: 100%; display: block; }
     border: var(--borda-desenho);
     box-shadow: 6px 6px 0px var(--cor-tinta);
     width: 100%;
-    max-width: 400px;
+    max-width: 420px;
     padding: 28px;
     border-radius: 16px;
     position: relative;
+    max-height: 92vh;
+    overflow-y: auto;
+}
+
+.modal-offline-caixa {
+    max-width: 500px;
 }
 
 .btn-fechar {
@@ -433,6 +441,56 @@ canvas { max-width: 100%; display: block; }
     border-radius: 8px;
     margin-bottom: 16px;
 }
+/* =========================================
+   6. ESTILOS DO PAINEL OFFLINE / JSON
+========================================= */
+.offline-cabecalho h2 {
+    font-size: 1.3rem;
+    margin-bottom: 10px;
+}
+
+.offline-opcoes {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.offline-card-acao {
+    background-color: var(--cor-papel);
+    border: 2px solid var(--cor-tinta);
+    border-radius: 12px;
+    padding: 14px;
+}
+
+.offline-card-acao h3 {
+    font-size: 1rem;
+    margin-bottom: 4px;
+}
+
+.offline-card-acao p {
+    font-size: 0.84rem;
+    color: var(--cor-tinta-suave);
+    font-weight: 600;
+}
+
+.offline-card-acao.destaque-nuvem {
+    background-color: #dbeafe;
+}
+
+.btn-upload-label {
+    user-select: none;
+}
+
+.modo-importacao-grupo {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1.5px dashed #cbd5e1;
+}
+
+.modo-importacao-grupo .checkbox-retro {
+    font-size: 0.8rem;
+}
+
 /* =========================================
    7. OPÇÃO DE COMPRA PARCELADA
 ========================================= */
@@ -526,7 +584,7 @@ canvas { max-width: 100%; display: block; }
 }
 
 /* =========================================
-   6. RESPONSIVIDADE
+   9. RESPONSIVIDADE
 ========================================= */
 @media (max-width: 1024px) {
     .container-dashboard {
